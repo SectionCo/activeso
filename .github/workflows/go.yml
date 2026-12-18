@@ -1,0 +1,72 @@
+# Checks both Go modules (the root library and example/) on every pull request and push to main.
+# example/ replaces the library with the parent tree, so a dependency bump in the root module
+# (for example a Dependabot tursogo upgrade) also requires `go mod tidy` in example/. The tidy
+# step below fails the build when either module's go.mod or go.sum is out of date.
+name: Go
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: ${{ matrix.module }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        module: [root, example]
+        include:
+          - module: root
+            dir: .
+          - module: example
+            dir: example
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.dir }}/go.mod
+          cache-dependency-path: ${{ matrix.dir }}/go.sum
+
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::These files are not gofmt-formatted (run gofmt -w on them):"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go mod tidy
+        run: |
+          if ! go mod tidy -diff; then
+            echo "::error::go.mod/go.sum in '${{ matrix.dir }}' are not tidy. Run 'go mod tidy' in ${{ matrix.dir }} and commit the result. A tursogo bump in the root module always needs this in example/ too."
+            exit 1
+          fi
+
+      - name: go mod verify
+        run: go mod verify
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./...
+
+      - name: Build example (without starting its server)
+        if: matrix.module == 'example'
+        run: go build -o /dev/null .
