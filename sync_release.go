@@ -10,7 +10,7 @@ import (
 )
 
 // syncDatabaseDeinit is the SDK's own routine that closes a sync database's files and frees its native
-// handle. tursogo v0.8.3 never calls it for a TursoSyncDb and offers no exported way to do so, so it
+// handle. tursogo (v0.8.3 and v0.8.4) never calls it for a TursoSyncDb and offers no exported way to do so, so it
 // is linked here by name. If the SDK renames it, the build fails instead of silently leaking files.
 //
 //go:linkname syncDatabaseDeinit turso.tech/database/tursogo.turso_sync_database_deinit
